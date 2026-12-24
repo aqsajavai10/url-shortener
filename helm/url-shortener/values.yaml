@@ -1,0 +1,4 @@
+image: url-shortener:local
+replicas: 1
+baseUrl: http://localhost:8001
+dbPassword: password   # local testing only
