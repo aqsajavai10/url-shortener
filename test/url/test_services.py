@@ -48,7 +48,7 @@ async def test_delete_url(db):
     delete_result = await delete_url(url=result.shortened_url, db=db)
     assert delete_result is True
 
-    delete_result = await delete_url(url=uuid.uuid4(), db=db)
+    delete_result = await delete_url(url=str(uuid.uuid4()), db=db)
     assert delete_result is False
 
 

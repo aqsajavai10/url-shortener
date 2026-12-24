@@ -1,4 +1,3 @@
-from uuid import UUID
 
 from pydantic import HttpUrl
 from sqlalchemy import asc, desc, func, select
@@ -17,7 +16,7 @@ async def add_url(url: HttpUrl, db: AsyncSession) -> UrlModel:
     return url
 
 
-async def get_url(url: UUID, db: AsyncSession) -> UrlModel | None:
+async def get_url(url: str, db: AsyncSession) -> UrlModel | None:
     return await db.scalar(select(UrlModel).filter(UrlModel.shortened_url == url))
 
 
@@ -39,7 +38,7 @@ async def list_url(
     )
 
 
-async def delete_url(url: UUID, db: AsyncSession) -> bool:
+async def delete_url(url: str, db: AsyncSession) -> bool:
     if response := await get_url(url=url, db=db):
         await db.delete(response)
         await db.commit()

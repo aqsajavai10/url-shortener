@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import HTTPException, status
-from pydantic import UUID4, BaseModel, Field, HttpUrl, ValidationError, model_validator
+from pydantic import BaseModel, Field, HttpUrl, ValidationError, model_validator
 
 from source.app.url.enums import Order, Sort
 from source.core.schemas import PageSchema, ResponseSchema
@@ -14,17 +14,17 @@ class UrlRequest(BaseModel):
 
 
 class ShortUrlRequest(BaseModel):
-    url_path: UUID4
+    url_path: str
     redirect: bool = True
 
 
 class DeleteUrlRequest(BaseModel):
-    url_path: UUID4
+    url_path: str
 
 
 class UrlResponse(ResponseSchema):
     url: HttpUrl
-    shortened_url: UUID4 | str
+    shortened_url: str
     times_clicked: int
     create_date: datetime
 

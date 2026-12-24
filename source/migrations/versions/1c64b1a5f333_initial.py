@@ -21,7 +21,7 @@ def upgrade() -> None:
         "Urls",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("url", sa.String(), nullable=False),
-        sa.Column("shortened_url", sa.Uuid(), nullable=False),
+        sa.Column("shortened_url", sa.String(), nullable=False),
         sa.Column("times_clicked", sa.Integer(), nullable=False),
         sa.Column("create_date", sa.DateTime(), nullable=False),
         sa.PrimaryKeyConstraint("id"),
