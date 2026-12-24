@@ -31,3 +31,8 @@
         regexp: '127\.0\.0\.1'
         replace: "{{ inventory_hostname }}"
         mode: "0600"
+
+    - name: Install Helm
+      shell: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
+      args:
+        creates: /usr/local/bin/helm
