@@ -1,4 +1,16 @@
-image: url-shortener:local
+
+image:
+  repository: ghcr.io/aqsajavai10/url-shortener
+  tag: latest
+  pullPolicy: IfNotPresent
+
 replicas: 1
+
 baseUrl: http://localhost:8001
-dbPassword: password   # local testing only
+
+db:
+  name: database
+  user: user
+  secretName: postgres-secret
+  storageClass: local-path
+  storageSize: 2Gi

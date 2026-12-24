@@ -11,3 +11,9 @@ config/.env
 
 # Cache
 __pycache__
+
+.terraform/
+*.tfstate*
+*.tfvars
+
+ansible/inventory.ini

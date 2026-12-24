@@ -1,0 +1,33 @@
+- name: Install k3s
+  hosts: k3s
+  become: true
+  vars:
+    kubeconfig: "{{ lookup('env', 'HOME') }}/.kube/shortener.yaml"
+  tasks:
+    - name: Install k3s
+      shell: curl -sfL https://get.k3s.io | sh -s - --tls-san {{ inventory_hostname }}
+      args:
+        creates: /usr/local/bin/k3s
+
+    - name: Wait for the node to be ready
+      command: k3s kubectl wait --for=condition=Ready node --all --timeout=60s
+      register: node
+      until: node.rc == 0
+      retries: 5
+      delay: 10
+      changed_when: false
+
+    - name: Copy kubeconfig to the Mac
+      fetch:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: "{{ kubeconfig }}"
+        flat: true
+
+    - name: Point kubeconfig at the server
+      delegate_to: localhost
+      become: false
+      replace:
+        path: "{{ kubeconfig }}"
+        regexp: '127\.0\.0\.1'
+        replace: "{{ inventory_hostname }}"
+        mode: "0600"
