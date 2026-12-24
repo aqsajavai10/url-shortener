@@ -1,12 +1,18 @@
-name: CI
+
+name: CI/CD
+
 on:
   push:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+
     services:
       postgres:
         image: postgres:16
@@ -14,18 +20,23 @@ jobs:
           POSTGRES_USER: user
           POSTGRES_PASSWORD: password
           POSTGRES_DB: database
-        ports: ["5432:5432"]
+        ports:
+          - "5432:5432"
         options: >-
           --health-cmd "pg_isready -U user -d database"
           --health-interval 5s
           --health-retries 10
+
     env:
       POSTGRES_HOST: localhost
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
       - run: pip install -r config/requirements.txt
       - run: python -m pytest
 
@@ -33,24 +44,102 @@ jobs:
     needs: test
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+
     permissions:
       contents: read
       packages: write
+
+    outputs:
+      image_tag: ${{ steps.meta.outputs.version }}
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
       - id: meta
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
           tags: type=sha
+
       - uses: docker/build-push-action@v6
         with:
           context: .
           file: config/dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
+
+  deploy-staging:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: staging
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+
+      - name: Copy Helm chart
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          scp -i ~/.ssh/deploy_key -r helm/url-shortener \
+            "$EC2_USER@$EC2_HOST:/tmp/url-shortener-${GITHUB_SHA}"
+
+      - name: Deploy to staging
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "$EC2_USER@$EC2_HOST" \
+            "sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml helm upgrade --install shortener /tmp/url-shortener-${GITHUB_SHA} --namespace staging -f /tmp/url-shortener-${GITHUB_SHA}/values-staging.yaml --set image.tag=${IMAGE_TAG} && sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml kubectl rollout status deployment/api -n staging --timeout=180s"
+
+  deploy-production:
+    needs: [build, deploy-staging]
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+
+      - name: Copy Helm chart
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          scp -i ~/.ssh/deploy_key -r helm/url-shortener \
+            "$EC2_USER@$EC2_HOST:/tmp/url-shortener-${GITHUB_SHA}"
+
+      - name: Deploy to production
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "$EC2_USER@$EC2_HOST" \
+            "sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml helm upgrade --install shortener /tmp/url-shortener-${GITHUB_SHA} --namespace production -f /tmp/url-shortener-${GITHUB_SHA}/values-production.yaml --set image.tag=${IMAGE_TAG} && sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml kubectl rollout status deployment/api -n production --timeout=180s"
